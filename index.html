@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Particle Portrait</title>
+
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #000;
+  color: white;
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+}
+
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.heading {
+  position: fixed;
+  top: 25px;
+  width: 100%;
+  text-align: center;
+  z-index: 2;
+  pointer-events: none;
+}
+
+h1 {
+  font-size: clamp(22px, 4vw, 38px);
+  letter-spacing: 5px;
+  text-shadow: 0 0 18px white;
+}
+
+.subtitle {
+  margin-top: 10px;
+  color: #aaa;
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+
+.controls {
+  position: fixed;
+  bottom: 35px;
+  left: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 15px;
+  z-index: 3;
+}
+
+button {
+  padding: 13px 25px;
+  border: 1px solid #aaa;
+  border-radius: 30px;
+  background: rgba(255,255,255,0.08);
+  color: white;
+  cursor: pointer;
+  letter-spacing: 2px;
+  transition: 0.3s;
+}
+
+button:hover {
+  background: white;
+  color: black;
+  box-shadow: 0 0 20px white;
+}
+
+.status {
+  position: fixed;
+  bottom: 100px;
+  width: 100%;
+  text-align: center;
+  color: #888;
+  font-size: 12px;
+  letter-spacing: 2px;
+  z-index: 2;
+}
+</style>
+</head>
+
+<body>
+
+<div class="heading">
+  <h1>A MOMENT IN PARTICLES</h1>
+  <div class="subtitle">SOME MEMORIES NEVER FADE</div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<div class="status" id="status">
+  GATHERING THE MOMENT...
+</div>
+
+<div class="controls">
+  <button id="scatter">SCATTER</button>
+  <button id="reveal">REVEAL</button>
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const statusText = document.getElementById("status");
+
+let width, height;
+let particles = [];
+let mode = "scatter";
+let imageReady = false;
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  width = window.innerWidth;
+  height = window.innerHeight;
+
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+const photo = new Image();
+photo.src = "photo.jpg";
+
+photo.onload = function() {
+  createParticles();
+  imageReady = true;
+
+  mode = "scatter";
+
+  statusText.textContent = "A MOMENT IS TAKING SHAPE...";
+
+  setTimeout(() => {
+    mode = "reveal";
+    statusText.textContent = "THE MEMORY IS REVEALED";
+  }, 2200);
+};
+
+photo.onerror = function() {
+  statusText.textContent = "Could not load photo.jpg";
+};
+
+function createParticles() {
+  const offscreen = document.createElement("canvas");
+  const offctx = offscreen.getContext("2d");
+
+  const scale = Math.min(
+    (width * 0.72) / photo.width,
+    (height * 0.67) / photo.height
+  );
+
+  const imgWidth = Math.floor(photo.width * scale);
+  const imgHeight = Math.floor(photo.height * scale);
+
+  offscreen.width = imgWidth;
+  offscreen.height = imgHeight;
+
+  offctx.drawImage(photo, 0, 0, imgWidth, imgHeight);
+
+  const pixels = offctx.getImageData(
+    0, 0, imgWidth, imgHeight
+  ).data;
+
+  particles = [];
+
+  const offsetX = (width - imgWidth) / 2;
+  const offsetY = (height - imgHeight) / 2;
+
+  for (let y = 0; y < imgHeight; y += 3) {
+    for (let x = 0; x < imgWidth; x += 3) {
+
+      const index = (y * imgWidth + x) * 4;
+
+      const r = pixels[index];
+      const g = pixels[index + 1];
+      const b = pixels[index + 2];
+
+      const brightness = (r + g + b) / 3;
+
+      if (brightness < 25) continue;
+
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+
+        targetX: offsetX + x,
+        targetY: offsetY + y,
+
+        scatterX: Math.random() * width,
+        scatterY: Math.random() * height,
+
+        alpha: 0.25 + brightness / 340,
+        size: Math.random() * 1.2 + 0.5
+      });
+    }
+  }
+}
+
+function drawFloatingParticles() {
+  for (let i = 0; i < 180; i++) {
+
+    const x =
+      (Math.sin(i * 91.7 + performance.now() * 0.0002)
+      * 0.5 + 0.5) * width;
+
+    const y =
+      (Math.cos(i * 47.3 + performance.now() * 0.0003)
+      * 0.5 + 0.5) * height;
+
+    ctx.beginPath();
+    ctx.arc(x, y, 1, 0, Math.PI * 2);
+
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.fill();
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  ctx.clearRect(0, 0, width, height);
+
+  if (!imageReady) {
+    drawFloatingParticles();
+    return;
+  }
+
+  const now = performance.now();
+
+  for (const p of particles) {
+
+    let destinationX;
+    let destinationY;
+
+    if (mode === "reveal") {
+      destinationX = p.targetX;
+      destinationY = p.targetY;
+    } else {
+      destinationX = p.scatterX;
+      destinationY = p.scatterY;
+    }
+
+    p.x += (destinationX - p.x) * 0.045;
+    p.y += (destinationY - p.y) * 0.045;
+
+    const movement =
+      Math.sin(now * 0.0015 + p.x) * 0.5;
+
+    ctx.beginPath();
+
+    ctx.arc(
+      p.x + movement,
+      p.y,
+      p.size,
+      0,
+      Math.PI * 2
+    );
+
+    ctx.fillStyle =
+      `rgba(255,255,255,${p.alpha})`;
+
+    ctx.shadowBlur = mode === "reveal" ? 5 : 2;
+    ctx.shadowColor = "white";
+
+    ctx.fill();
+  }
+
+  ctx.shadowBlur = 0;
+}
+
+document.getElementById("scatter").onclick = function() {
+
+  if (!imageReady) return;
+
+  mode = "scatter";
+
+  statusText.textContent = "MEMORY SCATTERED";
+
+  for (const p of particles) {
+    p.scatterX = Math.random() * width;
+    p.scatterY = Math.random() * height;
+  }
+};
+
+document.getElementById("reveal").onclick = function() {
+
+  if (!imageReady) return;
+
+  mode = "reveal";
+
+  statusText.textContent = "THE MEMORY RETURNS";
+};
+
+animate();
+</script>
+
+</body>
+</html>
